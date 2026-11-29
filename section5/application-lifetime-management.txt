@@ -1,0 +1,89 @@
+Section 5
+# Rolling Updates and Rollbacks
+kubectl rollout status deployment/<deployment-name> //monitor the live progress of an active deployment
+kubectl rollout history deployment/<deployment-name> //check the history of a deployment, list all revisions
+kubectl rollout undo deployment/<deployment-name> //rollout to the previous revision
+kubectl rollout undo deployment/<deployment-name> --to-revision=<revision-number> //rollout to the previous a particular revision
+kubectl get replicasets //The Deployment will create a default ReplicaSet
+
+//kubectl rollout status or history are used for Deployment, DaemonSet, and StatefulSet
+//Deployment Strategy, Recreate vs Rolling Update, Deployment manifest YAML file
+spec.strategy.type: RollingUpdate (or Recreate) //The RollingUpdate is the default strategy
+
+//Update K8s deployment; If the Deployment manifest file is updated, we can use commands:
+kubectl apply -f <deployment-name>.yaml
+kubectl set image deployment/<deployment-name> <full-container-name>=<image-name>:<image-tag> //update the image of the container
+kubectl set image deployment/myapp-deployment nginx-container=nginx:1.9.1 //e.g. of the set image command
+
+//Check the spec.strategy.type
+kubectl describe deployment <deployment-name> //Check the StrategyType, RollingUpdate or Recreate
+//Edit a deployment without creating another YAML file:
+kubectl edit deployment <deployment-name> //Use vi command to edit the file; exit with :qw, the deployment will update
+
+//Commands-Summary
+//Create
+kubectl create -f <deployment-name>.yaml
+
+//Get
+kubectl get deployments
+
+//Update
+kubectl apply -f <deployment-name>.yaml
+kubectl set image deployment/<deployment-name> <container-name>=<image-name>:<tag-name>
+
+//Status
+kubectl rollout status deployment/<deployment-name>
+kubectl rollout history deployment/<deployment-name>
+
+//Rollback
+kubectl rollout undo deployment/<deployment-name>
+
+//Force a restart, even without any changes
+kubectl rollout restart deployment <deployment-name>
+
+
+
+# Configure Applications, Commands and Arguments in Docker
+docker run <image-name> [command] [arg...]
+docker run ubuntu-sleeper sleep 10 //Command at Startup: sleep 10, Dockerfile: FROM Ubuntu CMD sleep 5, replace the CMD field
+docker run ubuntu-sleeper 10 //Command at Startup: sleep 10, Dockerfile: FROM Ubuntu ENTRYPOINT ["sleep"], append 10 to the ENTRYPOINT
+docker run ubuntu-sleeper //Command at Startup: sleep 5, Dockerfile: FROM Ubuntu ENTRYPOINT ["sleep"] CMD ["5"], append default 5 to the ENTRYPOINT
+docker run ubuntu-sleeper 10 //Command at Startup: sleep 10, Dockerfile: FROM Ubuntu ENTRYPOINT ["sleep"] CMD ["5"], replace 5 with 10 in the CMD
+docker run --entrypoint sleep2.0 ubuntu-sleeper 10 //Command at Startup: sleep2.0 10, Dockerfile: FROM Ubuntu ENTRYPOINT ["sleep"] CMD ["5"], change the ENTRYPOINT
+docker run --name ubuntu-sleeper ubuntu-sleeper //Run the Docker container with a name of ubuntu-sleeper
+
+Dockerfile:
+FROM Ubuntu
+ENTRYPOINT ["sleep"]
+CMD ["5"]
+
+ubuntu-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ubuntu-sleeper-pod
+spec:
+  containers:
+    - name: ubuntu-sleeper
+      image: ubuntu-sleeper
+      command: ["sleep2.0"]  # replace the ENTRYPOINT of the Dockerfile
+      args: ["10"]  # replace the CMD of the Dockerfile
+
+docker run --name ubuntu-sleeper --entrypoint sleep2.0 ubuntu-sleeper 10
+
+kubectl get pod <pod-name> -o yaml //check the YAML file of the pod
+cat <file-name>.yaml //check the existing file
+//delete and recreate a pod
+kubectl delete pod <pod-name>
+kubectl create -f <pod-name>.yaml
+//kubectl rollout restart deployment/<deployment-name> can only be used for Deployment, StatefulSet, or DaemonSet
+
+//When --command is used, the first item after -- becomes the container's command (entrypoint),
+//and everything following it becomes args
+kubectl run <pod-name> --image=<image-name> --command -- <command/entrypoint> <arg-1> <arg-2>
+kubectl run <pod-name> --image=<image-name> -- --<command-line-arg>
+kubectl run webapp-green --image=kodekloud/webapp-color -- --color=green
+
+
+
+# Configure Environment Variables and ConfigMap in Applications
