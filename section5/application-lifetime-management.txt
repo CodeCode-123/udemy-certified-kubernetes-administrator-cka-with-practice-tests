@@ -87,3 +87,185 @@ kubectl run webapp-green --image=kodekloud/webapp-color -- --color=green
 
 
 # Configure Environment Variables and ConfigMap in Applications
+docker run -e <env-name>=<value> <image-name>
+spec.containers.env: - name: <env-name> value: <value> //env variables definition in the Pod manifest file
+
+//Plain Key Value
+env:
+  - name: APP_COLOR
+    value: pink
+
+//ConfigMap
+env:
+  - name: APP_COLOR
+    valueFrom:
+      configMapKeyRef:
+
+//Secrets
+env:
+  - name: APP_COLOR
+    valueFrom:
+      secretKeyRef:
+
+//Pod manifest file using ConfigMap
+spec:
+  containers:
+  - name: <name>
+    envFrom:
+    - configMapRef:
+        name: app-config  # the name of the ConfigMap
+
+ConfigMap
+APP_COLOR: blue
+APP_MODE: prod
+
+//Create a configmap with key-value pairs
+kubectl create configmap <config-name> --from-literal=<key>=<value>
+kubectl create configmap app-config --from-literal=APP_COLOR=blue --from-literal=APP_MOD=prod
+
+//Create a configmap from a file
+kubectl create configmap <config-name> --from-file=<path-to-file>
+kubectl create configmap app-config --from-file=app_config.properties
+
+//Create a configmap from a manifest file
+kubectl create -f <configmap-name>.yaml
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_COLOR: blue
+  APP_MODE: prod
+---
+
+//View ConfigMaps
+kubectl get configmaps
+kubectl describe configmaps
+
+//ConfigMap in Pods
+//ENV
+envFrom:
+- configMapRef:
+    name: app-config
+
+//Single ENV
+env:
+- name: APP_COLOR
+  valueFrom:
+    configMapKeyRef:
+      name: app-config
+      key: APP_COLOR
+
+//Volume, spec.volumes
+volumes:
+- name: app-config-volume
+  configMap:
+    name: app-config
+
+
+
+# Secrets
+kubectl create secret generic <secret-name> --from-literal=<key>=<value>
+kubectl create secret generic app-secret --from-literal=DB_Host=mysql \
+                                                   --from-literal=DB_User=root \
+                                                   --from-literal=DB_Password=paswrd
+kubectl create secret generic <secret-name> --from-file=<path-to-file>
+kubectl create secret generic app-secret --from-file=app_secret.properties
+kubectl create -f <secret-name>.yaml
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secret
+data:
+  DB_Host: bX1zcWw=
+  DB_User: cm9vdA==
+  DB_Password: cGFzd3Jk
+---
+
+echo -n 'mysql' | base64  //encode 'mysql'
+  bX1zcWw=
+echo -n 'bX1zcWw=' | base64 --decode  //decode 'bX1zcWw='
+  mysql
+kubectl get secrets
+kubectl describe secrets
+kubectl get secret app-secret -o yaml
+
+//Secrets in Pods
+spec.containers[0].envFrom.secretRef.name: <secret-name>
+
+//ENV
+envFrom:
+  - secretRef:
+      name: app-config
+
+//Single ENV
+env:
+  - name: DB_Password
+    valueFrom:
+      secretKeyRef:
+        name: app-secret
+        key: DB_Password
+
+//Volume
+volumes:
+- name: app-secret-volume
+  secret:
+    secretName: app-secret
+
+ls /opt/app-secret-volumes
+  DB_Host DB_Password DB_User
+cat /opt/app-secret-volumes/DB_Password
+  paswrd
+
+
+
+# Multi Container Pods
+//Co-located Containers (co-existing)
+spec:
+  containers:
+  - name: web-app
+    image: web-app
+    ports:
+      - containerPort: 8080
+  - name: main-app
+    image: main-app
+
+//Regular Init Containers (one stopped before another starts)
+spec:
+  containers:
+  - name: web-app
+    image: web-app
+    ports:
+      - containerPort: 8080
+  initContainers:
+  - name: db-checker
+    image: busybox
+    command: 'wait-for-db-to-start.sh'
+  - name: api-checker
+    image: busybox
+    command: 'wait-for-another-api.sh'
+
+//Sidecar Containers (one started before another)
+//initContainers, set the restartPolicy: Always
+spec:
+  containers:
+  - name: web-app
+    image: web-app
+    ports:
+      - containerPort: 8080
+  initContainers:
+  - name: log-shipper
+    image: busybox
+    command: 'setup-log-shipper.sh'
+    restartPolicy: Always
+
+kubectl exec <pod-name> -n <name-space> -- cat /var/log/app.log //Read a specific log file directly
+
+# InitContainers
+spec.initContainers.restartPolicy: Always  //Keep the sidecar container running
+
+
+
+
