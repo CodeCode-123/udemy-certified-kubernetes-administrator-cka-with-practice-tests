@@ -263,9 +263,178 @@ spec:
 
 kubectl exec <pod-name> -n <name-space> -- cat /var/log/app.log //Read a specific log file directly
 
+
+
 # InitContainers
 spec.initContainers.restartPolicy: Always  //Keep the sidecar container running
 
 
+
+# Self-Healing Applications, Horizontal Pod Autoscaler (HPA)
+//HPA: Observes metrics, Adds pods, Balances thresholds, Tracks multiple metrics
+//Deployment, spec.template.spec.containers[0].resources.requests: cpu: "250m"; ...containers[0].resources.limits: cpu: "500m"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: my-app
+          image: nginx
+          resources:
+            requests:
+              cpu: "250m"
+            limits:
+              cpu: "500m"
+---
+
+//HPA, HorizontalPodAutoscaler
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: my-app-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: my-app
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+---
+kubectl top pod my-app-pod
+kubectl scale deployment my-app --replicas=3
+kubectl autoscale deployment my-app --cpu-percent=50 --min=1 --max=10  //create a separate HPA rather than adding configurations to Deployment
+kubectl get hpa
+kubectl delete hpa my-app
+
+//Horizontal Scaling
+kubectl scale ...
+//Vertical Scaling
+kubectl edit ...
+
+
+
+# In-Place Resize of Pods, Vertical Pod Autoscaling (VPA)
+//Limitations: Only CPU and memory resources can be changed
+FEATURE_GATES=InPlacePodVerticalScaling=true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: my-app
+          image: nginx
+          resizePolicy:
+          - resourceName: cpu
+            restartPolicy: NotRequired
+          - resourceName: memory
+            restartPolicy: RestartContainer
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+
+//Manually Scaling a Workload
+kubectl top pod my-app-pod  //Check the CPU and Memory
+kubectl edit deployment my-app  //Edit the yaml file of the deployment, after saving it, the deployment will update
+
+//Vertical Pod Autoscaler (VPA)
+//Observe metrics, Add pod resources, Balances thresholds
+//Manual install VPA, as VPA is not installed in K8s by default, but HPA is pre-installed
+kubectl apply -f https://github.com/kubernetes/autoscaler/release/latest/download/vertical-pod-autoscaler.yaml
+kubectl get pods -n kube-system | grep vpa  //VPA Admission Controller, VPA Updater, VPA Recommender --> (Metrics Server)
+
+//VPA
+---
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: my-app-vpa
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: my-app
+  updatePolicy:
+    updateMode: "Auto"
+  resourcePolicy:
+    containerPolicies:
+      - containerName: "my-app"
+        minAllowed:
+          cpu: "250m"
+        maxAllowed:
+          cpu: "2"
+        controlledResources: ["cpu"]
+---
+
+updateMode:
+Off: Only recommends; does not change anything
+Initial: Only changes on Pod creation; not later
+Recreate: Evicts pods if usage goes beyond range
+Auto: Updates existing pods to recommended numbers - For now, it behaves like Recreate.
+  But when support for "In-Place Update of Pod Resources" is available, this mode will be preferred
+
+kubectl describe vpa my-app-vpa  //Check the details of VPA
+
+//VPA best for Stateful workloads, CPU/memory-heavy apps (DBs, ML workloads)
+  example use cases: Databases (MySQL, PostgreSQL), JVM-based apps, AI/ML workloads
+
+//HPA best for Web apps, microservices, stateless services,
+  example use cases: Web servers (Nginx, API services), message queues, microservices
+
+//Install VPA, CRDs (Custom Resources Definitions), RBAC (Role-Based Access Control)
+//Clone the GitHub repository of VPA 1.8.1, run the setup script: ./hack/vpa-up.sh
+kubectl get pods -n kube-system | grep vpa
+
+kubectl get crds  //Check crds
+kubectl get pods -n kube-system | grep vpa  //Check VAP Admission controller, recommender, updater installed in the kube-system namespace
+kubectl logs <vpo-pod-name> -n kube-system//check the logs of the vpa pod in the kube-system namespace
+kubectl get vpa  //check the VPA in the default namespace
+
+//If the VPA requires --min-replicas=2 (default value), increase the replicas of the deployment to 2, and VPA update will work
+kubectl scale deployment <deployment-name> --replicas=2
+kubectl get deployment <deployment-name> -o wide  //Verify the deployment
+kubectl get pods -l app=<app-name>  //Get pods according to the label
+kubectl describe vpa <vpa-name>  //Check the details of the VPA, the Events will display the EvictedPods
+
+kubectl top pods  //Check the resource consumption of the pods
+kubectl create -f <vpa-name>.yaml  //create a vpa
+./load.sh  //Initiate the load on the deployment
+//a local helper script used to generate sustained traffic or CPU/memory stress against a target pod
+
+echo "value" > /root/target  //Store the text value in a file named target inside the root/ directory
 
 
